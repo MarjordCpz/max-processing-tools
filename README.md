@@ -1,97 +1,97 @@
 # max-preprocessing-tools
 
-[English README →](README_en.md)
+[中文说明 →](README_zh.md)
 
-3ds Max 文件批量预处理工具集。支持三条流水线：
+A batch preprocessing toolkit for 3ds Max scene files. Supports three conversion pipelines:
 
-1. **Max → USD**：通过 Omniverse Connector 插件将 `.max` 转换为 `.usd`
-2. **Max → OBJ → HDF5**：先导出 `.obj`，再转换为 Hypersim 兼容的 `.hdf5` 格式（两阶段可独立运行）
-3. **USD → HDF5**：将已有 `.usd` 文件批量转为 `.hdf5`（流水线 A 的后续步骤）
+1. **Max → USD**: Convert `.max` files to `.usd` via the NVIDIA Omniverse Connector plugin
+2. **Max → OBJ → HDF5**: Two-stage pipeline — export to `.obj` first, then convert to Hypersim-compatible `.hdf5` (stages run independently)
+3. **USD → HDF5**: Batch-convert existing `.usd` files to `.hdf5` (follow-up step for Pipeline A)
 
-配合 rclone 实现从对象存储下载、解压、转换、上传的完整流水线。
+Integrates with rclone for a complete download → extract → convert → upload workflow against any S3-compatible object storage.
 
-## 环境要求
+## Requirements
 
-- **Git Bash**（所有脚本在 Git Bash 下运行）
-- **3ds Max**（已安装 NVIDIA Omniverse Connector 插件）
-  - 官方文档：[Omniverse 3ds Max Connector](https://docs.omniverse.nvidia.com/connect/latest/3ds-max.html)
-  - 插件下载：[NGC Catalog — omni_3ds_max_connector](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/omniverse/resources/omni_3ds_max_connector?version=202.1.0)
-- **rclone**（已配置远程存储，可通过 `config.sh` 修改）
-- **bz.exe**（解压工具，支持 zip/rar/7z/tgz）
-- **conda**（OBJ→HDF5 流水线需要 `hypersim-env` 环境，含 h5py、numpy、pandas）
+- **Git Bash** (all shell scripts run in Git Bash on Windows)
+- **3ds Max** with NVIDIA Omniverse Connector plugin installed
+  - Official docs: [Omniverse 3ds Max Connector](https://docs.omniverse.nvidia.com/connect/latest/3ds-max.html)
+  - Plugin download: [NGC Catalog — omni_3ds_max_connector](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/omniverse/resources/omni_3ds_max_connector?version=202.1.0)
+- **rclone** configured with your remote storage (see `config.sh`)
+- **bz.exe** (archive extractor, supports zip/rar/7z/tgz)
+- **conda** with a `hypersim-env` environment containing `h5py`, `numpy`, `pandas` (required for OBJ→HDF5 pipeline)
 
-## 配置
+## Configuration
 
-所有路径和参数集中在根目录的 `config.sh` 中：
+All paths and parameters are centralized in `config.sh` at the root:
 
 ```bash
-# 本地路径
+# Local paths
 DOWNLOAD_DIR="/path/to/your/data/Downloads"
 RAW_DATA_DIR="/path/to/your/data/RawData"
 USD_DATA_DIR="/path/to/your/data/UsdData"
 
-# OBJ/HDF5 流水线路径
+# OBJ/HDF5 pipeline paths
 OBJ_DATA_DIR="/path/to/your/data/ObjData"
 HDF5_DATA_DIR="/path/to/your/data/Hdf5Data"
 
-# Python (conda 环境)
+# Python (conda env)
 PYTHON_CMD="conda run --no-banner -n hypersim-env python"
 
-# rclone 远程配置
+# rclone remote config
 RCLONE_REMOTE="your-remote"
 RAW_BUCKET="YourRawBucket"
 BUCKET_PREFIX="your-dataset"
 
-# 工具路径
+# Tools
 BZ_EXE="bz.exe"
 MAX_EXE="3dsmax"
 ```
 
-根据实际环境修改这些路径后，所有脚本会自动使用新配置。
+After editing these paths, all scripts pick up the new configuration automatically.
 
-## 流水线 A：Max → USD
+## Pipeline A: Max → USD
 
-### 1. 下载+解压 (`scripts/download.sh`)
+### 1. Download + Extract (`scripts/download.sh`)
 
-从 rclone 远程存储下载原始数据并解压。
+Download raw archives from rclone remote storage and extract.
 
 ```bash
 bash scripts/download.sh
-# 输入起止编号，选择是否删除压缩包
+# Enter start/end numbers, choose whether to delete archives after extraction
 ```
 
-### 2. 转换 (`scripts/convert.sh`)
+### 2. Convert (`scripts/convert.sh`)
 
-调用 3ds Max 静默模式，批量将 `.max` 转换为 `.usd`。
+Invoke 3ds Max in silent mode to batch-export `.max` → `.usd`.
 
 ```bash
-# 批量模式：处理 RAW_DATA_DIR 下所有子文件夹
+# Batch mode: process all subfolders under RAW_DATA_DIR
 bash scripts/convert.sh
 
-# 直接模式：指定输入/输出路径
+# Direct mode: specify input/output paths
 bash scripts/convert.sh /path/to/max/files /path/to/output
 ```
 
-### 3. 上传 (`scripts/upload.sh`)
+### 3. Upload (`scripts/upload.sh`)
 
 ```bash
 bash scripts/upload.sh
-# 输入起止编号
+# Enter start/end numbers
 ```
 
-### 4. 清理 (`scripts/clean.sh`)
+### 4. Clean (`scripts/clean.sh`)
 
 ```bash
-bash scripts/clean.sh             # 清理所有
-bash scripts/clean.sh --usd-only  # 只清理 USD 输出
-bash scripts/clean.sh --raw-only  # 只清理原始数据和下载
+bash scripts/clean.sh             # Clean everything
+bash scripts/clean.sh --usd-only  # Remove USD output only
+bash scripts/clean.sh --raw-only  # Remove raw data and downloads only
 ```
 
-## 流水线 B：Max → OBJ → HDF5（两阶段）
+## Pipeline B: Max → OBJ → HDF5 (Two-Stage)
 
-将 `.max` 文件先导出为 `.obj`，再转换为 Hypersim 格式的 `.hdf5`。两个阶段**可独立运行**，3ds Max 阶段崩溃后重新运行即可（已导出的文件夹会被跳过）。
+Exports `.max` to `.obj` first, then converts to Hypersim-format `.hdf5`. The two stages **run independently** — if 3ds Max crashes, re-running the same command resumes from where it left off (already-exported folders are skipped).
 
-### 阶段 1：Max → OBJ（3ds Max，可能不稳定）
+### Stage 1: Max → OBJ (3ds Max — potentially unstable)
 
 ```bash
 bash scripts/convert_obj.sh --stage 1 \
@@ -99,10 +99,10 @@ bash scripts/convert_obj.sh --stage 1 \
     "/path/to/ObjData/part1/42"
 ```
 
-- 产出：`ObjData/{场景编号}/*.obj` + `log.txt`
-- 如果 Max 崩溃，重新运行同一命令——已导出的文件夹会被跳过
+- Output: `ObjData/{scene_number}/*.obj` + `log.txt`
+- On crash: re-run the same command — already-exported folders are skipped automatically
 
-### 阶段 2：OBJ → HDF5（Python，稳定）
+### Stage 2: OBJ → HDF5 (Python — stable)
 
 ```bash
 bash scripts/convert_obj.sh --stage 2 \
@@ -110,18 +110,18 @@ bash scripts/convert_obj.sh --stage 2 \
     "/path/to/Hdf5Data/part1/42"
 ```
 
-- 产出：`Hdf5Data/{场景名}/*.hdf5` + `conversion_report.csv`
-- CSV 报告包含每个文件的顶点数、面数、耗时和状态
+- Output: `Hdf5Data/{scene_name}/*.hdf5` + `conversion_report.csv`
+- The CSV contains per-file vertex count, face count, duration, and status
 
-### 两阶段连续执行（向后兼容）
+### Run Both Stages Sequentially (backwards-compatible)
 
 ```bash
 bash scripts/convert_obj.sh "/path/to/RawData/part1/42" "/path/to/ObjData/part1/42"
 ```
 
-### 转换报告格式
+### Conversion Report Format
 
-阶段 2 完成后自动生成 `conversion_report.csv`：
+Stage 2 produces `conversion_report.csv` automatically:
 
 ```
 obj_file,hdf5_dir,vertices,faces,duration_sec,status
@@ -129,23 +129,22 @@ obj_file,hdf5_dir,vertices,faces,duration_sec,status
 /path/to/02.obj,/path/to/hdf5/02,0,0,0.12,error: File not found
 ```
 
-## 流水线 C：USD → HDF5（Python，`usd_to_hdf5.py`）
+## Pipeline C: USD → HDF5 (`scripts/usd_to_hdf5.py`)
 
-将已转换好的 `.usd` 文件批量转为 Hypersim 兼容的 `.hdf5`，是流水线 A 的后续步骤。
-与流水线 B 的阶段 2 产出格式相同，可与下游工具混用。
+Batch-converts existing `.usd` files to Hypersim-compatible `.hdf5`. Acts as the downstream step for Pipeline A. Output format is identical to Pipeline B Stage 2 — compatible with the same downstream tools.
 
-### 用法
+### Usage
 
 ```bash
-# 单文件转换
+# Single file
 python scripts/usd_to_hdf5.py --in_file scene.usd --out_dir ./output
 
-# 批量转换（遍历目录下所有 .usd/.usda/.usdc/.usdz）
+# Batch conversion (recursively finds all .usd/.usda/.usdc/.usdz)
 python scripts/usd_to_hdf5.py \
     --batch_dir /path/to/usd_files \
     --hdf5_dir  /path/to/hdf5_out
 
-# 批量 + 噪声过滤 + 断点续传
+# Batch + noise filtering + resume support
 python scripts/usd_to_hdf5.py \
     --batch_dir /path/to/usd_files \
     --hdf5_dir  /path/to/hdf5_out \
@@ -153,64 +152,74 @@ python scripts/usd_to_hdf5.py \
     --skip-existing
 ```
 
-### 主要参数
+### Parameters
 
-| 参数 | 默认 | 说明 |
-|------|------|------|
-| `--in_file` | — | 单个 USD 文件路径 |
-| `--out_dir` | — | 单文件模式输出目录 |
-| `--batch_dir` | — | 批量模式：包含 USD 文件的目录（递归搜索） |
-| `--hdf5_dir` | — | 批量模式：HDF5 输出根目录 |
-| `--report` | `hdf5_dir/conversion_report.csv` | 批量计时报告路径 |
-| `--preprocess` | 关 | 开启 AABB 噪声过滤（详见下节） |
-| `--grid-resolution` | `0.1` | 噪声过滤网格分辨率（米） |
-| `--skip-existing` | 关 | 跳过已有 `mesh_vertices.hdf5` 的输出目录（断点续传） |
-| `--coord_transform` | `auto` | 坐标变换：`auto`/`none`/`y_up_to_z_up`/`z_up_to_y_up` |
-| `--vertex-dtype` | `float32` | 顶点精度 |
-| `--no-compress` | 关 | 禁用 HDF5 gzip 压缩 |
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `--in_file` | — | Single USD file path |
+| `--out_dir` | — | Output directory (single-file mode) |
+| `--batch_dir` | — | Batch mode: directory containing USD files (recursive) |
+| `--hdf5_dir` | — | Batch mode: HDF5 output root directory |
+| `--report` | `hdf5_dir/conversion_report.csv` | Batch timing report path |
+| `--preprocess` | off | Enable AABB noise filtering (see below) |
+| `--grid-resolution` | `0.1` | Noise filter grid resolution in meters |
+| `--skip-existing` | off | Skip scenes where `mesh_vertices.hdf5` already exists |
+| `--coord_transform` | `auto` | Coordinate transform: `auto`/`none`/`y_up_to_z_up`/`z_up_to_y_up` |
+| `--vertex-dtype` | `float32` | Vertex precision |
+| `--no-compress` | off | Disable HDF5 gzip compression |
 
-### 产出文件
+### Output Files
 
-每个场景输出目录包含：
+Each scene output directory contains:
 
 ```
 {scene}/
-├── mesh_vertices.hdf5      # 顶点坐标 (V, 3)
-├── mesh_faces_vi.hdf5      # 面顶点索引 (F, 3)
-├── mesh_faces_oi.hdf5      # 每面所属物体 ID (F,)
-├── mesh_objects_sii.hdf5   # 物体所属分组 ID (N_obj,)，同组同 SII，无组为 -1
-├── metadata_objects.csv    # 物体名列表
-└── filter_report.json      # 仅在 --preprocess 时生成，见下节
+├── mesh_vertices.hdf5      # Vertex coordinates (V, 3)
+├── mesh_faces_vi.hdf5      # Face vertex indices (F, 3)
+├── mesh_faces_oi.hdf5      # Per-face object ID (F,)
+├── mesh_objects_sii.hdf5   # Per-object group ID (N_obj,); same group → same SII, ungrouped → -1
+├── metadata_objects.csv    # Object name list
+└── filter_report.json      # Only when --preprocess is used
 ```
 
-### 噪声过滤：AABB 栅格化（`--preprocess`）
+### Noise Filtering: AABB Rasterization (`--preprocess`)
 
-设计师场景中常包含游离在房间外部的碎片几何体（噪声 prim）。`--preprocess` 开启 AABB 栅格化过滤，**在加载任何顶点数据之前**完成过滤决策，被过滤的 prim 完全不触发 mesh 解析。
+Designer scenes often contain stray geometry fragments outside the main room boundary (noise prims). `--preprocess` enables AABB rasterization filtering, making filter decisions **before loading any vertex data** — filtered prims never trigger mesh parsing.
 
-#### 算法流程（三阶段 × 两平面）
+#### Algorithm (three phases × two planes)
 
 ```
-对每个平面 (XY, XZ)：
+For each plane (XY, XZ):
 
-阶段 1  收集 AABB
-        └─ 遍历 USD prim 树，对每个 Mesh prim 调用
-           compute_bbox() → UsdGeom.Imageable.ComputeWorldBound()
-           得到世界空间 AABB，零 mesh 数据读取
+Phase 1  Collect AABBs
+         └─ Walk USD prim tree; for each Mesh prim call
+            compute_bbox() → UsdGeom.Imageable.ComputeWorldBound()
+            → world-space AABB, zero mesh data read
 
-阶段 2  构建密度网格 + 连通分量
-        └─ 将每个 AABB 投影到 2D，填充对应矩形区域 → density grid
-        └─ scipy.ndimage.label(density > 0) 找连通分量
-        └─ 按 size × 0.5 + area × 0.3 + density × 0.2 加权评分
-           → 得分最高的连通分量 = 主簇（房间主体）
+Phase 2  Build density grid + connected components
+         └─ Project each AABB to 2D, fill the rectangle → density grid
+         └─ scipy.ndimage.label(density > 0) finds connected components
+         └─ Score by size × 0.5 + area × 0.3 + density × 0.2
+            → highest-scoring component = main cluster (room body)
 
-阶段 3  逐 prim 投票
-        └─ 计算该 prim 的 AABB 覆盖格子中属于主簇的比例
-        └─ 比例 ≥ majority_threshold (默认 0.5) → 保留
+Phase 3  Per-prim voting
+         └─ Compute fraction of prim AABB cells that belong to main cluster
+         └─ fraction ≥ majority_threshold (default 0.5) → keep
 
-两平面取交集：prim 需同时通过 XY 和 XZ 才保留
+Intersection of both planes: prim must pass XY AND XZ to be kept
 ```
 
-#### `filter_report.json` 格式
+#### Comparison with the old face-coverage approach
+
+| | face-coverage (old) | AABB (current) |
+|---|---|---|
+| Data source | vertices + face indices | `compute_bbox(prim)` |
+| Filter timing | after all meshes parsed | **before** parsing (no mesh load) |
+| Memory for noise prims | full vertex/face data | **0** (skipped entirely) |
+| Density grid memory | ~320 KB | ~320 KB |
+| Extra storage per prim | 0 | 48 bytes (AABB only) |
+
+#### `filter_report.json` format
 
 ```json
 {
@@ -226,47 +235,55 @@ python scripts/usd_to_hdf5.py \
 }
 ```
 
-### 断点续传（`--skip-existing`）
+### Resume Support (`--skip-existing`)
+
+After a batch job is interrupted, re-run with `--skip-existing` — scenes that already have `mesh_vertices.hdf5` in the output directory are skipped and recorded as `skipped`.
 
 ```bash
-# 第一次运行（中途中断）
+# First run (interrupted midway)
 python scripts/usd_to_hdf5.py --batch_dir /data/usd --hdf5_dir /data/hdf5 --preprocess
 
-# 断点续传：只处理未完成的场景
+# Resume: only processes unfinished scenes
 python scripts/usd_to_hdf5.py --batch_dir /data/usd --hdf5_dir /data/hdf5 --preprocess --skip-existing
 ```
 
 ---
 
-## 进程监控与 AI Agent 自动化
+## Process Monitoring & AI Agent Automation
 
-批量转换上万个 `.max` 文件时，3dsmax 可能**卡死**或**个别文件打不开**。内置的三层监控机制让 AI Agent（Claude Code、Codex 等）能自动检测并恢复：
+When batch-converting tens of thousands of `.max` files, 3ds Max may **hang** or **fail on individual files**. The built-in three-layer monitoring system lets AI agents (Claude Code, Codex, etc.) automatically detect and recover:
 
 ```
-┌─ Layer 3: pipeline_ctl.sh ─── Agent 通过 JSON 接口查询/控制 ─┐
-│  Layer 2: monitor.sh ──────── 后台守护，自动杀死卡死进程      │
-│  Layer 1: MaxScript ───────── 心跳文件 + try-catch + CSV 报告 │
-└───────────────────────────────────────────────────────────────┘
+┌─ Layer 3: pipeline_ctl.sh ─── Agent queries/controls via JSON interface ─┐
+│  Layer 2: monitor.sh ──────── Background watchdog, auto-kills hung process │
+│  Layer 1: MaxScript ───────── Heartbeat file + try-catch + CSV report      │
+└──────────────────────────────────────────────────────────────────────────-─┘
 ```
 
-### 配置
+### Configuration
 
-`config.sh` 中的监控参数：
+Monitoring parameters in `config.sh`:
 
 ```bash
-MONITOR_TIMEOUT=600    # 心跳超时秒数（超过则判定卡死，默认 10 分钟）
-MONITOR_INTERVAL=30    # 守护进程轮询间隔秒数
+MONITOR_TIMEOUT=600    # Heartbeat timeout in seconds (kill 3dsmax if stale > 10 min)
+MONITOR_INTERVAL=30    # Watchdog polling interval in seconds
 ```
 
-### Agent 使用流程
+### How It Works
+
+1. **MaxScript layer**: Writes a heartbeat file (`.heartbeat`) before each file is processed and updates it when done. Each file is wrapped in try-catch — one bad file doesn't abort the batch. Generates a per-file CSV report (`stage1_report.csv`).
+2. **Watchdog layer**: `convert.sh` / `convert_obj.sh` automatically launch `monitor.sh` in the background. It checks the heartbeat every 30 seconds and `taskkill`s 3ds Max if the heartbeat goes stale, logging kills to `.kill_log`.
+3. **Agent interface**: `pipeline_ctl.sh` provides JSON-output CLI for agent consumption.
+
+### Agent Workflow
 
 ```bash
-# 1. 启动转换（后台运行，watchdog 自动启动）
+# 1. Launch conversion (background, watchdog starts automatically)
 bash scripts/convert_obj.sh --stage 1 /input /output &
 
-# 2. 轮询状态
+# 2. Poll status
 bash scripts/pipeline_ctl.sh status
-# 输出示例：
+# Example output:
 # {
 #   "process_alive": true,
 #   "current_file": "scene42.max",
@@ -278,91 +295,108 @@ bash scripts/pipeline_ctl.sh status
 #   ...
 # }
 
-# 3. 如果 is_stuck=true 或进程已退出，先杀进程再恢复
+# 3. If is_stuck=true or process exited, kill then resume
 bash scripts/pipeline_ctl.sh kill
 bash scripts/pipeline_ctl.sh resume --pipeline obj --stage 1
 
-# 4. 全部完成后查看报告
+# 4. After completion, get the report
 bash scripts/pipeline_ctl.sh report
+# {
+#   "total": 5000,
+#   "success": 4980,
+#   "failed": 15,
+#   "skipped": 5,
+#   "timeout_kills": 3,
+#   "error_files": ["bad1.max", "bad2.max", ...]
+# }
 ```
 
-### Claude Code 自动化 Skill
+### `pipeline_ctl.sh` Command Reference
 
-本仓库包含一个 Claude Code skill（`.claude/skills/data-pipeline/`），可让 Claude Code 自动完成整个流水线：下载 → 解压 → Stage 1 转换（含自动监控与崩溃恢复）→ Stage 2 转换 → 验证 → 上传 → 清理。
+| Command | Description | Key Options |
+|---------|-------------|-------------|
+| `status` | Current process state, heartbeat, progress stats | `--heartbeat <path>` `--report <path>` |
+| `kill` | Force-kill 3dsmax | — |
+| `resume` | Resume from interruption (processed files auto-skipped) | `--pipeline obj\|usd` `--stage 1\|2` |
+| `report` | Summarize CSV report, list failed files | `--report <path>` |
 
-在配置好 `config.sh` 后，只需在 Claude Code 中说：
+### Claude Code Automation Skill
 
-> "帮我处理 part1 的第 42 号文件夹"
+This repository includes a Claude Code skill (`.claude/skills/data-pipeline/`) that automates the entire pipeline: download → extract → Stage 1 conversion (with automatic monitoring and crash recovery) → Stage 2 conversion → verify → upload → cleanup.
 
-Claude Code 会自动完成所有步骤，遇到卡死会自动 kill + resume，完成后给出汇总报告。
+After configuring `config.sh`, simply say in Claude Code:
+
+> "Process folder 42 of part1"
+
+Claude Code will handle all steps automatically, auto-kill-and-resume on hangs, and produce a summary report when done.
 
 ---
 
-## 目录结构
+## Repository Structure
 
 ```
 max-preprocessing-tools/
-├── config.sh               # 集中配置（路径 + 监控参数）
-├── max2usd.ms              # MAXScript: max → usd（含心跳/try-catch）
-├── max2obj.ms              # MAXScript: max → obj（含心跳/try-catch）
-├── README.md
-├── README_en.md
-├── .gitattributes          # 确保 .sh 使用 LF 换行
+├── config.sh               # Centralized config (paths + monitoring params)
+├── max2usd.ms              # MAXScript: max → usd (heartbeat + try-catch)
+├── max2obj.ms              # MAXScript: max → obj (heartbeat + try-catch)
+├── README.md               # Chinese documentation
+├── README_en.md            # This file
+├── .gitattributes          # Enforce LF line endings for .sh files
 ├── .claude/
 │   └── skills/
-│       └── data-pipeline/  # Claude Code 自动化 skill
+│       └── data-pipeline/  # Claude Code automation skill
 └── scripts/
-    ├── download.sh         # 下载+解压
-    ├── convert.sh          # Max → USD（自带 watchdog）
-    ├── convert_obj.sh      # Max → OBJ → HDF5（自带 watchdog）
-    ├── monitor.sh          # 心跳监控守护进程
-    ├── pipeline_ctl.sh     # Agent JSON 接口（status/kill/resume/report）
-    ├── obj_to_hdf5.py      # OBJ → HDF5 转换 + 计时报告
-    ├── usd_to_hdf5.py      # USD → HDF5 转换（含 AABB 噪声过滤）
-    ├── usd_utils/          # USD 工具包
-    │   ├── prim_utils.py       # prim 解析、compute_bbox、递归遍历
-    │   ├── filter_scene_noise.py  # AABB 噪声过滤
-    │   ├── stage_utils.py
-    │   ├── split_and_merge.py  # USD 场景重组（按标注结果）
+    ├── download.sh         # Download + extract
+    ├── convert.sh          # Max → USD (auto-starts watchdog)
+    ├── convert_obj.sh      # Max → OBJ → HDF5 (auto-starts watchdog)
+    ├── monitor.sh          # Heartbeat watchdog daemon
+    ├── pipeline_ctl.sh     # Agent JSON interface (status/kill/resume/report)
+    ├── obj_to_hdf5.py      # OBJ → HDF5 converter + timing report
+    ├── usd_to_hdf5.py      # USD → HDF5 converter (AABB noise filtering)
+    ├── usd_utils/          # USD utilities
+    │   ├── prim_utils.py           # Prim parsing, compute_bbox, recursive traversal
+    │   ├── filter_scene_noise.py   # AABB noise filtering
+    │   ├── stage_utils.py          # Stage utilities, axis detection, coord transforms
+    │   ├── split_and_merge.py      # USD scene reorganization by annotation result
     │   └── constants.py
-    ├── upload.sh           # 上传数据
-    └── clean.sh            # 清理本地文件
+    ├── upload.sh           # Upload data to remote
+    └── clean.sh            # Clean local files
 ```
 
-## 常见问题
+## FAQ
 
-**Q: 3ds Max 转换时崩溃怎么办？**
+**Q: 3ds Max crashed during conversion. What do I do?**
 
-内置 watchdog 会自动检测卡死并终止进程。重新运行同一命令即可从断点继续（per-file skip）。也可以用 `pipeline_ctl.sh resume` 恢复。
+The built-in watchdog detects hangs and terminates the process. Re-run the same command to resume from the crash point (per-file skip logic). You can also use `pipeline_ctl.sh resume`.
 
-**Q: 如何让 AI Agent 自动管理整个转换流程？**
+**Q: How do I let an AI agent manage the full conversion workflow?**
 
-使用 Claude Code 并配置好 `config.sh`，内置 skill 会自动处理完整流水线。手动方式：Agent 启动转换后定期调用 `bash scripts/pipeline_ctl.sh status` 获取 JSON 状态，根据 `is_stuck`、`process_alive` 字段决策。
+Use Claude Code with `config.sh` configured — the built-in skill handles the full pipeline automatically. Manually: after launching conversion, have the agent poll `bash scripts/pipeline_ctl.sh status` periodically and make decisions based on `is_stuck` and `process_alive`.
 
-**Q: OBJ→HDF5 需要什么 Python 环境？**
+**Q: What Python environment does OBJ→HDF5 need?**
 
-需要 conda 环境 `hypersim-env`，包含 `h5py`、`numpy`、`pandas`。`config.sh` 中的 `PYTHON_CMD` 控制调用方式。
+A conda environment named `hypersim-env` with `h5py`, `numpy`, and `pandas`. The `PYTHON_CMD` variable in `config.sh` controls how it is invoked.
 
-**Q: rclone 远程如何配置？**
+**Q: How do I configure a rclone remote?**
 
-运行 `rclone config` 添加远程存储（S3 兼容）。配置完成后通过 `rclone lsd your-remote:YourBucket/` 验证连接。
+Run `rclone config` to add a remote (S3-compatible). Verify the connection with `rclone lsd your-remote:YourBucket/`.
 
-**Q: 可以跳过某些步骤吗？**
+**Q: Can I skip certain steps?**
 
-可以。每个步骤独立运行。例如数据已在本地，可直接运行转换；OBJ 已导出，可直接运行 `--stage 2`。
+Yes — each step runs independently. If data is already local, skip the download step. If OBJ files are already exported, run `--stage 2` directly.
 
-**Q: HDF5 转换阶段会跳过已有结果吗？**
+**Q: Does the HDF5 stage skip already-converted outputs?**
 
-USD→HDF5 默认**覆盖**已有文件。加 `--skip-existing` 后，输出目录已含 `mesh_vertices.hdf5` 的场景会被跳过，适合断点续传。
+USD→HDF5 **overwrites** by default. Add `--skip-existing` to skip scenes where `mesh_vertices.hdf5` already exists in the output directory — useful for resuming after interruption.
 
-**Q: `--preprocess` 会显著增加转换时间吗？**
+**Q: Does `--preprocess` significantly increase conversion time?**
 
-不会。AABB 过滤在 USD runtime 层计算，不触发 mesh 顶点的懒加载。对含几千个 prim 的场景，额外开销通常在毫秒级，而跳过噪声 prim 的解析反而能减少总时间。
+No. AABB filtering runs at the USD runtime layer and does not trigger lazy-loading of mesh vertex data. For scenes with thousands of prims, the overhead is typically in the millisecond range, and skipping noise prim parsing often reduces total conversion time.
 
-**Q: 噪声过滤误删了正常的 prim 怎么办？**
+**Q: What if noise filtering accidentally removes valid prims?**
 
-调整 `--grid-resolution`（默认 0.1 米，可改大如 0.5）或 `--majority-threshold`（默认 0.5，调低可减少误删）。每次运行会在输出目录写 `filter_report.json`，可查看每个 prim 的保留/删除决策。
+Adjust `--grid-resolution` (default 0.1 m; try 0.5 for coarser filtering) or `--majority-threshold` (default 0.5; lower it to reduce false removals). Every run writes a `filter_report.json` to the output directory showing the keep/remove decision for each prim.
 
-**Q: 转换脚本会跳过已有结果吗？**
+**Q: Does the conversion script skip already-exported files?**
 
-Max 导出阶段按**单个文件**检查是否已存在（`.obj` / `.usd`），已存在的文件会跳过。这意味着崩溃后重启只会处理未完成的文件。
+Yes — the Max export stage checks per-file whether the output (`.obj` / `.usd`) already exists and skips it if so. Restarting after a crash only processes unfinished files.
