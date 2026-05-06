@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+
+# Runtime monitoring artifacts
+.heartbeat
+.kill_log
+stage1_report.csv
+
+# Logs
+logs/
+
+# Claude Code IDE settings (not needed by other users)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
